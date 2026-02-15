@@ -9,8 +9,11 @@ from heapq import heappop, heappush
 from collections import defaultdict  # Counter
 import numpy as np
 # from numba import njit
+import pyximport
+pyximport.install()
+from intcode_cython import interpreter, parseprog
 sys.path.append('..')
-from common import main
+from common import main, ocr
 
 
 def day1a(s):
@@ -162,13 +165,11 @@ def day4b(s):
 
 
 def day5a(s):
-	program = [int(a) for a in s.split(',')]
-	return interpreter(program, [1])[0][-1]
+	return interpreter(parseprog(s), [1])[0][-1]
 
 
 def day5b(s):
-	program = [int(a) for a in s.split(',')]
-	return interpreter(program, [5])[0][-1]
+	return interpreter(parseprog(s), [5])[0][-1]
 
 
 def day6a(s):
@@ -221,7 +222,7 @@ def day7a(s):
 	for perm in itertools.permutations(range(5)):
 		inp = [0]
 		for n in perm:
-			inp, _, _ = interpreter(program.copy(), [n] + inp[:1])
+			inp, _, _ = interpreter(program, [n] + inp[:1], copy=True)
 			# print(n, inp)
 		# print(perm, inp)
 		result.append(inp[0])
@@ -229,11 +230,10 @@ def day7a(s):
 
 
 def day7b(s):
-	program = parseprog(s)
 	result = []
 	for perm in itertools.permutations(range(5, 10)):
 		inp = [0]
-		programs = [program.copy() for _ in range(5)]
+		programs = [parseprog(s) for _ in range(5)]
 		pcs = [0] * 5
 		for n, phasesetting in enumerate(perm):
 			inp, pcs[n], _ = interpreter(
@@ -267,10 +267,10 @@ def day8b(s, width=25, height=6):
 		for n, char in enumerate(layer):
 			if char in '01' and result[n] == 2:
 				result[n] = int(char)
-	return '\n'.join(
+	return ocr('\n'.join(
 			''.join('#' if a else ' '
-				for a in result[row * width:(row + 1) * width])
-			for row in range(6))
+			for a in result[row * width:(row + 1) * width])
+			for row in range(6)))
 
 
 def day9a(s):
@@ -283,7 +283,7 @@ def day9b(s):
 	return interpreter(program, [2], incremental=False)[0][-1]
 
 
-def day10a(s):
+def _day10(s):
 	def lineofsight(x1, y1, x2, y2):
 		if x1 == x2 and y1 == y2:
 			return False
@@ -313,11 +313,14 @@ def day10a(s):
 			for line in s.splitlines()], dtype=int)
 	return max((numasteroids(x, y), x, y) for y, x in zip(*grid.nonzero()))
 
+def day10a(s):
+	return _day10(s)[0]
+
 
 def day10b(s):
 	grid = np.array([[char == '#' for char in line]
 			for line in s.splitlines()], dtype=int)
-	_, x, y = day10a(s)  # origin
+	_, x, y = _day10(s)  # origin
 	coords = sorted(
 			(math.atan2(yy - y, xx - x),  # theta
 			-math.hypot(xx - x , yy - y),  # r
@@ -375,12 +378,13 @@ def day11b(s):
 		direction = (direction + (-1 if turn else 1)) % 4
 		x, y = x + xd[direction], y + yd[direction]
 	xs, ys = [x for x, _ in grid], [y for _, y in grid]
-	return '\n'.join(
-			''.join('#' if grid[x, y] else ' '
+	text = '\n'.join(
+			''.join('#' if grid[x, y] else '.'
 				# why mirrored?
-				for x in range(max(xs), min(xs) - 1, -1))
+				for x in range(max(xs) - 1, min(xs) + 1, -1))
 				# for x in range(min(xs), max(xs) + 1))
 				for y in range(min(ys), max(ys) + 1))
+	return ocr(text)
 
 
 def day12a(s, steps=1000):
@@ -681,16 +685,12 @@ def day16a(s, phases=100):
 
 
 def day16b(s, phases=100):
+	offset = int(s[:7])
 	nums = np.tile(np.array([int(a) for a in s], dtype=int), 10000)
-	size = len(nums)
-	offset = int(''.join(str(a) for a in nums[:7]))
-	nums = nums[offset:]
-	nums = np.append(nums, [0])
+	nums = nums[offset:][::-1]
 	for _ in range(phases):
-		for m in range(size - offset - 1, -1, -1):
-			nums[m] += nums[m + 1]
-		nums %= 10
-	return ''.join(str(a) for a in nums[:8])
+		nums = np.cumsum(nums) % 10
+	return ''.join(str(a) for a in nums[::-1][:8])
 
 
 def day17a(s):
@@ -800,12 +800,16 @@ def day17b(s):
 	return result
 
 
+def day18a(s):
+	...
+
+
 def day19a(s):
 	program = parseprog(s)
 	result = 0
 	for y in range(50):
 		for x in range(50):
-			out, pc, rb = interpreter(program.copy(), [x, y])
+			out, pc, rb = interpreter(program, [x, y], copy=True)
 			result += out[0] == 1
 	return result
 
@@ -818,7 +822,7 @@ def day19b(s, gridsize=2000, ship=100, step=50):
 			if y and grid[y - 1, :].any():
 				minx = grid[y - 1, :].nonzero()[0][0]
 			for x in range(minx, gridsize):
-				out, pc, rb = interpreter(program.copy(), [x, y])
+				out, pc, rb = interpreter(program, [x, y], copy=True)
 				grid[y, x] = out[0]
 				if out[0] and not start:
 					start = True
@@ -845,45 +849,169 @@ def day19b(s, gridsize=2000, ship=100, step=50):
 		y += 1
 
 
-def parseprog(s):
-	return defaultdict(int, enumerate(int(a) for a in s.split(',')))
+def day22a(s, numcards=10007):
+	cards = np.arange(numcards, dtype=np.int16)
+	for line in s.splitlines():
+		if line == 'deal into new stack':
+			cards = cards[::-1]
+		elif line.startswith('cut'):
+			n = int(line.split()[-1])
+			cards = np.concatenate([cards[n:], cards[:n]])
+		elif line.startswith('deal with increment'):
+			increment = int(line.split()[-1])
+			newcards = np.empty_like(cards)
+			for n, i in enumerate(range(0, increment * len(cards), increment)):
+				newcards[i % len(cards)] = cards[n]
+			cards = newcards
+		else:
+			raise ValueError(line)
+	return (cards == 2019).nonzero()[0][0]
 
 
-def interpreter(nums, inp, incremental=False, pc=0, rb=0):
-	"""day 9 version. returns for every output if incremental==True."""
+def day25a(s):
+	import random
+	random.seed(0)
+	blacklist = ('photons', 'escape pod', 'giant electromagnet',
+					'infinite loop', 'molten lava')
+	gen = gen_interpreter(old_parseprog(s))
+	out = next(gen)
+	items = []
+	while True:
+		out = ''.join(map(chr, out))
+		if 'Security Checkpoint' in out and len(items) == 8:
+			break
+		item = re.search(r'Items here:\n- ([\w ]+)\n', out)
+		if item is not None and item.group(1) not in blacklist:
+			inp = 'take %s\n' % item.group(1)
+			items.append(item.group(1))
+		else:
+			inp = random.choice(
+					re.findall('north|south|west|east', out)
+					or ['north', 'south', 'west', 'east']) + '\n'
+		for a in inp:
+			out = gen.send(ord(a))
+	for comb in itertools.chain.from_iterable(
+			itertools.combinations(items, n) for n in range(1, len(items))):
+		for item in items:
+			for a in 'drop %s\n' % item:
+				out = gen.send(ord(a))
+		for item in comb:
+			for a in 'take %s\n' % item:
+				out = gen.send(ord(a))
+		try:
+			for a in 'north\n':
+				out = gen.send(ord(a))
+		except StopIteration:
+			output = ''.join(map(chr, out))
+			print(output)
+			return re.search(r'\d+', output).group()
+
+
+def gen_interpreter(nums):
+	"""Generator version. yields output list before every int input."""
 	def read(par):
-		if mode[-par] == '0':  # position
-			if nums[pc + par] < 0:
-				raise ValueError
-			return nums[nums[pc + par]]
-		elif mode[-par] == '1':  # immediate
-			if pc + par < 0:
-				raise ValueError
-			return nums[pc + par]
-		elif mode[-par] == '2':  # relative base
-			if nums[pc + par] + rb < 0:
-				raise ValueError
-			return nums[nums[pc + par] + rb]
-		raise ValueError
-
-	def write(par, val):
-		if mode[-par] == '0':  # position
-			if nums[pc + par] < 0:
-				raise ValueError
-			nums[nums[pc + par]] = val
-		elif mode[-par] == '2':  # relative base
-			if nums[pc + par] + rb < 0:
-				raise ValueError
-			nums[nums[pc + par] + rb] = val
+		if mode[par] == 0:  # position
+			idx = nums[pc + par]
+		elif mode[par] == 1:  # immediate
+			idx = pc + par
+		elif mode[par] == 2:  # relative base
+			idx = nums[pc + par] + rb
 		else:
 			raise ValueError
+		if idx < 0:
+			raise ValueError
+		return nums[idx]
 
-	if pc < 0 or pc not in nums:
-		raise ValueError
+	def write(par, val):
+		if mode[par] == 0:  # position
+			idx = nums[pc + par]
+		elif mode[par] == 2:  # relative base
+			idx = nums[pc + par] + rb
+		else:
+			raise ValueError
+		if idx < 0:
+			raise ValueError
+		nums[idx] = val
+
+	pc = rb = 0
+	mode = [0, 0, 0, 0]
 	outputs = []
 	while True:
 		op = nums[pc]
-		mode = '%03d' % (op // 100)
+		mode[1:] = op // 100 % 10, op // 1000 % 10, op // 10000 % 10
+		op = op % 100
+		if op == 99:  # halt
+			break
+		elif op == 3:  # input
+			inp = (yield outputs)
+			outputs[:] = []
+			write(1, inp)
+			pc += 2
+		elif op == 4:  # output
+			a = read(1)
+			outputs.append(a)
+			pc += 2
+		elif op in [1, 2, 5, 6, 7, 8]:  # add/mult
+			a, b = read(1), read(2)
+			if op == 1:  # add
+				write(3, a + b)
+			elif op == 2:  # mult
+				write(3, a * b)
+			elif op == 7:  # less than
+				write(3, int(a < b))
+			elif op == 8:  # equals
+				write(3, int(a == b))
+			# jump if true, jump if zero
+			if (op == 5 and a != 0) or (op == 6 and a == 0):
+				pc = b
+			else:
+				pc += 3 if 5 <= op <= 6 else 4
+		elif op == 9:  # adjust rb
+			rb += read(1)
+			pc += 2
+		else:
+			raise ValueError(op)
+
+
+def old_parseprog(s):
+	return defaultdict(int, enumerate(int(a) for a in s.split(',')))
+
+
+def old_interpreter(nums, inp, incremental=False, pc=0, rb=0, copy=False):
+	"""day 9 version. returns after every output if incremental==True."""
+	def read(par):
+		if mode[par] == 0:  # position
+			idx = nums[pc + par]
+		elif mode[par] == 1:  # immediate
+			idx = pc + par
+		elif mode[par] == 2:  # relative base
+			idx = nums[pc + par] + rb
+		else:
+			raise ValueError
+		if idx < 0:
+			raise ValueError
+		return nums[idx]
+
+	def write(par, val):
+		if mode[par] == 0:  # position
+			idx = nums[pc + par]
+		elif mode[par] == 2:  # relative base
+			idx = nums[pc + par] + rb
+		else:
+			raise ValueError
+		if idx < 0:
+			raise ValueError
+		nums[idx] = val
+
+	if pc < 0 or pc >= len(nums):
+		raise ValueError
+	if copy:
+		nums = nums.copy()
+	mode = [0, 0, 0, 0]
+	outputs = []
+	while True:
+		op = nums[pc]
+		mode[1:] = op // 100 % 10, op // 1000 % 10, op // 10000 % 10
 		op = op % 100
 		if op == 99:  # halt
 			break
@@ -917,6 +1045,7 @@ def interpreter(nums, inp, incremental=False, pc=0, rb=0):
 		else:
 			raise ValueError(op)
 	return outputs, -1, rb  # -1=halt
+
 
 if __name__ == '__main__':
 	main(globals())

@@ -2,14 +2,14 @@
 import re
 import sys
 import json
+import itertools
 from operator import lt, gt, eq
 from functools import reduce
-import itertools
 from collections import Counter, defaultdict
 from heapq import heappush, heappop
 import numpy as np
 sys.path.append('..')
-from common import main
+from common import main, ocr
 
 
 def day1a(s):
@@ -389,9 +389,10 @@ def _day13(s, firstonly=True):
 			grid = grid[:pos, :] + np.flipud(grid[pos + 1:, :])
 		if firstonly:
 			return (grid !=0).sum()
-	return '\n'.join(''.join('#' if grid[y, x] else ' '
+	text = '\n'.join(''.join('#' if grid[y, x] else '.'
 				for x in range(grid.shape[1]))
 			for y in range(grid.shape[0]))
+	return ocr(text)
 
 
 def day13a(s):
@@ -1150,13 +1151,14 @@ def day24b(s):
 
 
 def day25a(s):
-	grid = np.array(
-			[[1 if a == '>' else (2 if a == 'v' else 0) for a in l]
-				for l in s.splitlines()], dtype=int)
-	rowsmod1 = list(range(1, grid.shape[0])) + [0]
-	rowsmod1p = [grid.shape[0] - 1] + list(range(grid.shape[0] - 1))
-	colsmod1 = list(range(1, grid.shape[1])) + [0]
-	colsmod1p = [grid.shape[1] - 1] + list(range(grid.shape[1] - 1))
+	grid = np.array([[1 if a == '>' else (2 if a == 'v' else 0) for a in l]
+			for l in s.splitlines()], dtype=int)
+	rows, cols = list(range(grid.shape[0])), list(range(grid.shape[1]))
+	rowsmod1, rowsmod1p = rows[1:] + rows[:1], rows[-1:] + rows[:-1]
+	colsmod1, colsmod1p = cols[1:] + cols[:1], cols[-1:] + cols[:-1]
+	# draw = np.array([' ',
+	# 		Fore.GREEN + Style.BRIGHT + '#' + Style.RESET_ALL,
+	# 		Fore.GREEN + '#' + Style.RESET_ALL])
 	step = 0
 	moved = True
 	while moved:
@@ -1168,9 +1170,7 @@ def day25a(s):
 		grid[movedown[rowsmod1p, :]] = 2
 		moved = moveright.any() or movedown.any()
 		step += 1
-		# print('\n'.join(
-		# 	''.join('.>v'[grid[n, m]] for m in range(grid.shape[1]))
-		# 	for n in range(grid.shape[0])))
+		# print('\n'.join(''.join(line) for line in draw[grid]))
 	return step
 
 

@@ -6,7 +6,7 @@ from itertools import cycle
 from collections import Counter, defaultdict, deque
 import numpy as np
 sys.path.append('..')
-from common import main
+from common import main, ocr
 
 
 def day1a(s):
@@ -262,7 +262,7 @@ def _day10(s):
 	for x, y in pos:
 		out[y - y1][x - x1] = '#'
 	out = '\n'.join(''.join(line) for line in out)
-	return out, n
+	return ocr(out), n
 
 
 def day10a(s):

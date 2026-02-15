@@ -4,6 +4,8 @@ import sys
 import math
 import itertools
 from functools import cache
+import numpy
+import scipy
 sys.path.append('..')
 from common import main
 
@@ -30,16 +32,68 @@ def day1(s):
 
 def day2(s):
 	result1 = result2 = 0
-	repetition = re.compile(r'([0-9]+)\1+$')
+	repetition = re.compile(r'^([0-9]+)\1+$', flags=re.MULTILINE)
+	for rng in s.split(','):
+		a, b = map(int, rng.split('-'))
+		numbers = '\n'.join(str(n) for n in range(a, b + 1))
+		for m in repetition.finditer(numbers):
+			n = int(m.group(0))
+			result2 += n
+			if len(m.group(1)) * 2 == len(m.group(0)):
+				result1 += n
+	return result1, result2
+
+
+def day2_(s):  # WIP slower
+	result1 = result2 = 0
 	for rng in s.split(','):
 		a, b = map(int, rng.split('-'))
 		for n in range(a, b + 1):
 			ns = str(n)
-			match = repetition.match(ns)
-			if match:
-				result2 += n
-				if ns.count(match.group(1)) == 2:
-					result1 += n
+			for m in range(2, len(ns) + 1):
+				if len(ns) % m == 0 and ns.count(ns[:len(ns) // m]) == m:
+					result1 += n * (m == 2)
+					result2 += n
+					break
+	return result1, result2
+
+
+def day2__(s):  # WIP incorrect
+	result1 = result2 = 0
+	factors = {n: [m for m in range(2, n + 1) if n % m == 0]
+			for n in range(1, 11)}
+	for rng in s.split(','):
+		a, b = map(int, rng.split('-'))
+		#
+		mult = 10 ** ((int(math.log10(a)) + 1) // 2)
+		aa, bb = [n // (10 ** ((int(math.log10(n)) + 1) // 2)) for n in (a, b)]
+		print(a, b, aa, bb)
+		for n in range(1, bb + 1):
+			nn = n
+			result1 += (a <= n + n * mult <= b) * (n + n * mult)
+			result2 += (a <= n + n * mult <= b) * (n + n * mult)
+			for m in range(3, 10):
+				mult = 10 ** ((int(math.log10(a)) + 1) // m)
+				nn = n
+				for k in range(m - 1):
+					n *= mult
+					nn += n
+				result2 += (a <= nn <= b) * nn
+		continue
+		#
+		for n in range(a, b + 1):
+			digits = int(math.log10(n)) + 1
+			for m in factors[digits]:
+				mult = 10 ** (digits // m)
+				part = n % mult
+				nn = n - part
+				for k in range(m - 1):
+					part *= mult
+					nn -= part
+				if nn == 0:
+					result1 += n * (m == 2)
+					result2 += n
+					break
 	return result1, result2
 
 
@@ -192,7 +246,7 @@ def day9(s):
 		for y, xs in coords.items():
 			rngs = list(ranges(xs))
 			for n, (rng1, rng2) in enumerate(zip(rngs, rngs[1:])):
-				# if n & 1 == 0:
+				# if n & 1 == 0 or len(rng1) > 1:
 				if pnpoly(tiles, rng2[0] - 1, y):
 					if result[y] and result[y][-1][1] >= rng1[0]:
 						result[y][-1] = (result[y][-1][0], rng2[-1])
@@ -238,13 +292,9 @@ def day9(s):
 		if rng:
 			yield rng
 
-	def checkxranges(y, x1, x2):
+	def checkranges(y, x1, x2, ranges):
 		x1, x2 = min(x1, x2), max(x1, x2)
-		return any(xx1 <= x1 <= x2 <= xx2 for xx1, xx2 in xranges[y])
-
-	def checkyranges(y, x1, x2):
-		x1, x2 = min(x1, x2), max(x1, x2)
-		return any(xx1 <= x1 <= x2 <= xx2 for xx1, xx2 in yranges[y])
+		return any(xx1 <= x1 <= x2 <= xx2 for xx1, xx2 in ranges[y])
 
 	def dump():
 		if len(tiles) > 100:
@@ -283,7 +333,7 @@ def day9(s):
 		for y in range(ymax):
 			print(str(y).rjust(2), ''.join('O' if (y, x) in corners
 					else grid.get((y, x),
-						'x' if checkxranges(y, x, x) else '.')
+						'x' if checkranges(y, x, x, xranges) else '.')
 					for x in range(xmax)), xranges[y])
 		for x in range(xmax):
 			print(str(x).rjust(2), yranges[x])
@@ -296,17 +346,17 @@ def day9(s):
 			key=lambda x: (abs(x[1][0] - x[0][0]) + 1) * (abs(x[1][1] - x[0][1]) + 1),
 			reverse=True):
 		# print(f'{(abs(x2 - x1) + 1) * (abs(y2 - y1) + 1)} = {abs(x2 - x1) + 1} * {abs(y2 - y1) + 1}; {x1=} {y1=} {x2=} {y2=}', end=' ')
-		if (checkxranges(y1, x1, x2)
-				and checkxranges(y2, x1, x2)
-				and checkyranges(x1, y1, y2)
-				and checkyranges(x2, y1, y2)):
+		if (checkranges(y1, x1, x2, xranges)
+				and checkranges(y2, x1, x2, xranges)
+				and checkranges(x1, y1, y2, yranges)
+				and checkranges(x2, y1, y2, yranges)):
 			result2 = (abs(x2 - x1) + 1) * (abs(y2 - y1) + 1)
 			# print('yes', result2)
 			break
-		# print('no', checkxranges(y1, x1, x2),
-		# 		checkxranges(y2, x1, x2),
-		# 		checkyranges(x1, y1, y2),
-		# 		checkyranges(x2, y1, y2))
+		# print('no', checkranges(y1, x1, x2, xranges),
+		# 		checkranges(y2, x1, x2, xranges),
+		# 		checkranges(x1, y1, y2, yranges),
+		# 		checkranges(x2, y1, y2, yranges))
 	dump(corners=((y1, x1), (y2, x2)))
 	print(f'{result2} = {abs(x2 - x1) + 1} * {abs(y2 - y1) + 1}; {x1=} {y1=} {x2=} {y2=}')
 	return result1, result2
@@ -327,8 +377,6 @@ def test_day9_6():
 
 
 def day10(s):
-	import numpy
-	import scipy
 	result1 = result2 = 0
 	for line in s.splitlines():
 		indicators, rest = line.split(' ', 1)

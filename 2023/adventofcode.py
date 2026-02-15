@@ -624,12 +624,10 @@ def day21(s):
 	queue = {(sy, sx)}
 	ys = [0]
 	for _ in range(sy + 2 * ymax):
-		newqueue = set()
-		for y, x in queue:
-			for dy, dx in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-				if grid[(y + dy) % ymax][(x + dx) % xmax] == '.':
-					newqueue.add((y + dy, x + dx))
-		queue = newqueue
+		queue = {(ny, nx)
+				for y, x in queue
+				for ny, nx in [(y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)]
+				if grid[ny % ymax][nx % xmax] == '.'}
 		ys.append(len(queue))
 	xs = [sy, sy + ymax, sy + 2 * ymax]
 	p = lagrange(range(3), [ys[x] for x in xs])
@@ -689,8 +687,7 @@ def day23(s):
 			seen, y, x = agenda.pop()
 			if (y, x) == end:
 				hikes.append(seen)
-			for dy, dx in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-				ny, nx = y + dy, x + dx
+			for ny, nx in [(y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)]:
 				if 0 <= ny < ymax and 0 <= nx < xmax:
 					if grid[ny][nx] == '.' and (ny, nx) not in seen:
 						agenda.append((seen | {(ny, nx)}, ny, nx))
@@ -713,22 +710,21 @@ def day23(s):
 			if (y, x) == pos2:
 				return steps
 			seen.add((y, x))
-			for dy, dx in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-				ny, nx = y + dy, x + dx
+			for ny, nx in [(y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)]:
 				if (0 <= ny < ymax and 0 <= nx < xmax
 						and grid[ny][nx] == '.' and (ny, nx) not in seen):
 					agenda.append((steps + 1, ny, nx))
 		return -1
 
 	@cache
-	def g(start, end, unvisited):
+	def g(start, unvisited):
 		dists = []
 		for pos, steps in graph[start]:
 			if unvisited & pos:
-				dist = 0 if pos == end else g(pos, end, unvisited ^ pos)
-				if dist >= 0:
+				dist = 0 if pos == end else g(pos, unvisited ^ pos)
+				if dist is not None:
 					dists.append(dist + steps)
-		return max(dists, default=-9999999999)
+		return max(dists, default=None)
 
 	grid = s.splitlines()
 	ymax, xmax = len(grid), len(grid[0])
@@ -741,33 +737,28 @@ def day23(s):
 	nodes = [start, end]
 	for y in range(1, len(grid) - 1):
 		for x in range(1, len(grid[0]) - 1):
-			if (grid[y][x] + grid[y - 1][x] + grid[y + 1][x]
-					+ grid[y][x - 1] + grid[y][x + 1]).count('.') > 3:
+			if (grid[y][x - 1:x + 2] + grid[y - 1][x]
+					+ grid[y + 1][x]).count('.') > 3:
 				nodes.append((y, x))
 	bitnodes = {a: 1 << n for n, a in enumerate(nodes)}
+	dists = {(pos1, pos2): getdist(pos1, pos2)
+			for n, pos1 in enumerate(nodes)
+			for pos2 in nodes[n + 1:]}
+	dists.update({(pos2, pos1): d for (pos1, pos2), d in dists.items()})
 	graph = {bitnodes[pos1]: [a for a in
-				[(bitnodes[pos2], getdist(pos1, pos2)) for pos2 in nodes]
-				if a[1] != -1]
-			for pos1 in nodes}
+				sorted([(bitnodes[pos2], dists.get((pos1, pos2), -1))
+					for pos2 in nodes], key=lambda x: -x[1]) if a[1] != -1]
+				for pos1 in nodes}
 	start, end = bitnodes[start], bitnodes[end]
 	unvisited = (1 << len(nodes)) - 1
-	path2 = g(start, end, unvisited ^ start)
+	path2 = g(start, unvisited ^ start)
 	return len(path1), path2
 
 
 def day24(s):
 	# Source: https://stackoverflow.com/a/42727584
-	def get_intersect(a1, a2, b1, b2):
-		"""
-		Returns the point of intersection of the lines passing through a2,a1 and b2,b1.
-		a1: [x, y] a point on the first line
-		a2: [x, y] another point on the first line
-		b1: [x, y] a point on the second line
-		b2: [x, y] another point on the second line """
-		s = np.vstack([a1, a2, b1, b2])     # s for stacked
-		h = np.hstack((s, np.ones((4, 1)))) # h for homogeneous
-		l1 = np.cross(h[0], h[1])           # get first line
-		l2 = np.cross(h[2], h[3])           # get second line
+	def get_intersect(l1, l2):
+		"""Returns the point of intersection of the lines l1 abd l2. """
 		x, y, z = np.cross(l1, l2)          # point of intersection
 		if z == 0:                          # lines are parallel
 			return None
@@ -775,13 +766,15 @@ def day24(s):
 
 	def part1():
 		result1 = 0
+		points1 = hail[:, [x, y]]
+		points2 = hail[:, [x, y]] + 10000 * hail[:, [vx, vy]]
+		# add 1s for homogeneous coordinates
+		points1 = np.hstack((points1, np.ones((hail.shape[0], 1))))
+		points2 = np.hstack((points2, np.ones((hail.shape[0], 1))))
+		lines = np.cross(points1, points2)
 		for n in range(hail.shape[0]):
 			for m in range(n + 1, hail.shape[0]):
-				result = get_intersect(
-						hail[n, [x, y]],
-						hail[n, [x, y]] + 10000 * hail[n, [vx, vy]],
-						hail[m, [x, y]],
-						hail[m, [x, y]] + 10000 * hail[m, [vx, vy]])
+				result = get_intersect(lines[n], lines[m])
 				inbounds = (result is not None
 						and bounds[0] <= result[0] <= bounds[1]
 						and bounds[0] <= result[1] <= bounds[1])
@@ -874,16 +867,12 @@ def day24(s):
 def day25(s):
 	import networkx as nx
 	graph = nx.Graph()
+	graph.add_nodes_from(s.replace(':', '').split())
 	for line in s.splitlines():
 		a, rest = line.split(':')
-		graph.add_node(a)
-		graph.add_nodes_from(rest.split())
-	for line in s.splitlines():
-		a, rest = line.split(':')
-		for b in rest.split():
-			graph.add_edge(a, b)
-	for a in nx.community.girvan_newman(graph):
-		return prod(len(b) for b in a)
+		graph.add_edges_from((a, b) for b in rest.split())
+	graph.remove_edges_from(nx.minimum_edge_cut(graph))
+	return prod(len(c) for c in nx.connected_components(graph))
 
 if __name__ == '__main__':
 	main(globals())

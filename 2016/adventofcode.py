@@ -13,7 +13,7 @@ except ImportError:
 # import numpy as np
 # from numba import njit
 sys.path.append('..')
-from common import main
+from common import main, ocr
 
 
 def day1(s):
@@ -190,7 +190,7 @@ def day7b(s):
 def day8(s):
 	# rowlen, numrows = 7, 3
 	rowlen, numrows = 50, 6
-	r = [[' ' for _ in range(rowlen)] for _ in range(numrows)]
+	r = [['.' for _ in range(rowlen)] for _ in range(numrows)]
 	for line in s.splitlines():
 		if line.startswith('rect'):
 			_, ab = line.split()
@@ -209,22 +209,22 @@ def day8(s):
 			for y in range(numrows):
 				r[y][x] = newcol[y]
 	result = '\n'.join(''.join(line) for line in r)
-	return '%s\n%s' % (result.count('#'), result)
+	return result.count('#'), ocr(result)
 
 
-def day9(s):
+def day9a(s):
 	"""
-	>>> day9('ADVENT')
+	>>> day9a('ADVENT')
 	6
-	>>> day9('A(1x5)BC')
+	>>> day9a('A(1x5)BC')
 	7
-	>>> day9('(3x3)XYZ')
+	>>> day9a('(3x3)XYZ')
 	9
-	>>> day9('A(2x2)BCD(2x2)EFG')
+	>>> day9a('A(2x2)BCD(2x2)EFG')
 	11
-	>>> day9('(6x1)(1x3)A')
+	>>> day9a('(6x1)(1x3)A')
 	6
-	>>> day9('X(8x2)(3x3)ABCY')
+	>>> day9a('X(8x2)(3x3)ABCY')
 	18
 	"""
 	result = ''
@@ -362,16 +362,16 @@ def day11b(s):
 
 def day12a(s):
 	reg = dict.fromkeys('abcd', 0)
-	return day12(s, reg)
+	return _day12(s, reg)
 
 
 def day12b(s):
 	reg = dict.fromkeys('abcd', 0)
 	reg['c'] = 1
-	return day12(s, reg)
+	return _day12(s, reg)
 
 
-def day12(s, reg):
+def _day12(s, reg):
 	def decode(a):
 		return int(a) if a.isdigit() else reg[a]
 
@@ -398,7 +398,10 @@ def day13a(s):
 	def heur(steps, x, y):
 		return abs(goalx - x) + abs(goaly - y), steps, x, y
 
-	num, goalx, goaly = [int(a) for a in s.split()]
+	num = int(s)
+	goalx, goaly = 31, 39
+	if num == 10:  # test input
+		goalx, goaly = 7, 4
 	grid = {}  # np.zeros((2 * goalx, 2 * goaly))
 	for x in range(2 * goalx):
 		for y in range(2 * goaly):
@@ -427,7 +430,10 @@ def day13b(s):
 	def heur(steps, x, y):
 		return steps, x, y
 
-	num, goalx, goaly = [int(a) for a in s.split()]
+	num = int(s)
+	goalx, goaly = 31, 39
+	if num == 10:  # test input
+		goalx, goaly = 10, 10
 	grid = {}  # np.zeros((2 * goalx, 2 * goaly))
 	for x in range(2 * goalx):
 		for y in range(2 * goaly):
@@ -453,14 +459,14 @@ def day13b(s):
 
 
 def day14a(s):
-	return day14(s, iterations=0)
+	return _day14(s, iterations=0)
 
 
 def day14b(s):
-	return day14(s, iterations=2016)
+	return _day14(s, iterations=2016)
 
 
-def day14(s, iterations=0):
+def _day14(s, iterations=0):
 	def get(n):
 		if n in cache:
 			x = cache[n]
@@ -490,7 +496,7 @@ def day14(s, iterations=0):
 			for m in range(n + 1, n + 1001):
 				if quintuple.search(get(m)) is not None:
 					foundkeys += 1
-					print(foundkeys)
+					# print(foundkeys)
 					if foundkeys >= 64:
 						return n
 					break
@@ -693,6 +699,76 @@ def day21(s):
 		return data
 
 	return scramble(s), scramble(s, reverse=True)
+
+
+def day22(s):
+	nodes = s.splitlines()[2:]
+	result1 = 0
+	for a in nodes:
+		used = int(a.split()[2].strip('T'))
+		if not used:
+			continue
+		for b in nodes:
+			if a == b:
+				continue
+			avail = int(b.split()[3].strip('T'))
+			if used <= avail:
+				result1 += 1
+	# part 2
+	state = {
+			tuple(map(int, re.findall(r'\d+', line.split()[0]))):
+				tuple(int(a.strip('T')) for a in line.split()[1:3][::-1])
+			for line in nodes}
+	caps = {pos: cap for pos, (_used, cap) in state.items()}
+	used = [used for _, (used, _cap) in sorted(state.items())]
+	posn = {pos: n for n, pos in enumerate(sorted(state))}
+	npos = sorted(state)
+	xmax = max(x for x, y in state)
+	ymax = max(y for x, y in state)
+	goal = (xmax, 0)
+
+	# empty = npos[used.index(0)]
+	# heur2 = sum(abs(a - b) for a, b in zip(empty, goal))
+	# result2 = heur2 + 2 * sum(range(sum(goal) + 1)) - 1
+	# return result1, result2  # > 161, < 1024
+
+	n = 0
+	agenda = [(sum(goal), 0, 0, goal, n, tuple(used))]
+	seen = set()
+	while agenda:
+		heur, heur2, steps, goal, nn, state = heappop(agenda)
+		# print(nn, heur, heur2, steps, goal)
+		for (x, y), use in zip(npos, state):
+			cap = caps[x, y]
+			for x1, y1 in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]:
+				use1 = 0
+				if 0 <= x1 <= xmax and 0 <= y1 <= ymax:
+					use1 = state[posn[x1, y1]]
+				if use1 and use + use1 <= cap:
+					if x == y == 0 and goal == (x1, y1):
+						return result1, steps + 1
+					newgoal = (x, y) if goal == (x1, y1) else goal
+					if sum(newgoal) > heur or steps >= 1024:
+						continue
+					newstate = list(state)
+					newstate[posn[x, y]] = use + use1
+					newstate[posn[x1, y1]] = 0
+					newstate = tuple(newstate)
+					if newstate in seen:
+						continue
+					seen.add(newstate)
+					n += 1
+					empty = npos[state.index(0)]
+					heur2 = sum(abs(a - b) for a, b in zip(empty, newgoal))
+					heappush(agenda,
+							(sum(newgoal),
+							heur2,
+							steps + 1,
+							newgoal,
+							n,
+							newstate))
+					# print(steps, (x1, y1), (x, y), agenda[-1])
+	raise ValueError('empty agenda')
 
 
 if __name__ == '__main__':

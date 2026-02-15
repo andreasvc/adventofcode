@@ -6,11 +6,12 @@ import sys
 # from operator import lt, gt, eq
 # from functools import reduce
 from collections import defaultdict, Counter
-# from heapq import heappush, heappop
+from functools import cmp_to_key
+from heapq import heappush, heappop
 import numpy as np
 # from colorama import Fore, Style
 sys.path.append('..')
-from common import main
+from common import main, ocr
 
 
 def day1(s):
@@ -217,7 +218,7 @@ def day9(s):
 
 def day10(s):
 	part1 = idx = 0
-	part2 = np.zeros((40, 7), dtype=int)
+	canvas = np.zeros((40, 7), dtype=int)
 	x = 1
 	for line in s.splitlines():
 		if line == 'noop':
@@ -229,14 +230,15 @@ def day10(s):
 		else:
 			raise ValueError
 		for _ in range(delta):
-			part2[idx % 40, idx // 40] = 1 if abs((idx % 40) - x) <= 1 else 0
+			canvas[idx % 40, idx // 40] = 1 if abs((idx % 40) - x) <= 1 else 0
 			idx += 1
 			if (idx - 20) % 40 == 0:
 				part1 += x * idx
 		x += num
-	for y in range(6):
-		print(''.join('#' if part2[x, y] else '.' for x in range(40)))
-	return part1
+	text = '\n'.join(''.join('#' if canvas[x, y] else '.' for x in range(40))
+			for y in range(6))
+	part2 = ocr(text)
+	return part1, part2
 
 
 def _day11(s, relief, rounds):
@@ -273,6 +275,84 @@ def _day11(s, relief, rounds):
 
 def day11(s):
 	return _day11(s, True, 20), _day11(s, False, 10000)
+
+
+def day12(s):
+	grid = np.array([
+			[ord(a) - 97 for a in line]
+			for line in s.replace('S', 'a').replace('E', 'z').splitlines()],
+			dtype=int)
+	starts = []
+	for n, line in enumerate(s.splitlines()):
+		for m, a in enumerate(line):
+			if a == 'a':
+				starts.append((n, m))
+			elif a == 'S':
+				start = (n, m)
+			elif a == 'E':
+				end = (n, m)
+	return (_day12(grid, start, end),
+			min(_day12(grid, s, end) or 999999 for s in starts))
+
+
+def _day12(grid, start, end):
+	agenda = [(end[0] + end[1], 0) + start]
+	seen = {}
+	while agenda:
+		_est, dist, y, x = heappop(agenda)
+		if (y, x) == end:
+			return dist
+		for ny, nx in [(y + 1, x), (y, x + 1), (y - 1, x), (y, x - 1)]:
+			estimate = dist + 1 + abs(end[0] - ny) + abs(end[1] - nx)
+			if (0 <= ny < grid.shape[0]
+					and 0 <= nx < grid.shape[1]
+					and grid[ny, nx] - grid[y, x] <= 1
+					and estimate < seen.get((ny, nx), 99999999)
+					):
+				heappush(agenda, (estimate, dist + 1, ny, nx))
+				seen[ny, nx] = estimate
+
+
+def day13(s):
+	def cmp(l, r):
+		if isinstance(l, int) and isinstance(r, int):
+			if l < r:
+				return -1
+			elif l > r:
+				return 1
+		elif isinstance(l, list) and isinstance(r, list):
+			for ll, rr, in zip(l, r):
+				res = cmp(ll, rr)
+				if res != 0:
+					return res
+			if len(l) < len(r):
+				return -1
+			elif len(l) > len(r):
+				return 1
+		elif isinstance(l, list) and isinstance(r, int):
+			return cmp(l, [r])
+		elif isinstance(l, int) and isinstance(r, list):
+			return cmp([l], r)
+		return 0
+
+	part1 = 0
+	for n, chunk in enumerate(s.split('\n\n'), 1):
+		l, r = [eval(line) for line in chunk.splitlines()]
+		if cmp(l, r) == -1:
+			part1 += n
+
+	div1, div2 = [[2]], [[6]]
+	packets = [eval(line) for line in s.splitlines() if line] + [div1, div2]
+	part2 = 1
+	key = cmp_to_key(cmp)
+	for n, packet in enumerate(sorted(packets, key=key), 1):
+		if packet == div1 or packet == div2:
+			part2 *= n
+	return part1, part2
+
+
+def day14(s):
+	...
 
 
 if __name__ == '__main__':

@@ -70,7 +70,10 @@ def day3b(s):
 
 
 def _day4(s, prefix):
-	from _md5 import md5  # https://stackoverflow.com/a/60263898/338811
+	try:
+		from _md5 import md5  # https://stackoverflow.com/a/60263898/338811
+	except ImportError:
+		from hashlib import md5
 	hasher = md5()
 	hasher.update(s.encode('ascii'))
 	n, x = 0, ''
@@ -466,14 +469,14 @@ def day19b(s):
 	data = [line.split(' => ') for line in s.splitlines() if '=>' in line]
 	cur = {s.splitlines()[-1]}
 	generation = 0
-	while True:
+	while cur:
 		generation += 1
 		new = set()
 		for mol in cur:
 			for a, b in data:
 				for m in re.finditer(b, mol):
 					new.add(mol[:m.start()] + a + mol[m.end():])
-		cur = {min(new, key=lambda x: len(x))}
+		cur = sorted(new, key=len)[:20]
 		if 'e' in cur:
 			return generation
 
@@ -622,6 +625,9 @@ def _day22(spells, boss, hard=False):
 
 
 def day22a(s):
+	# FIXME returns None for input:
+	# Hit Points: 58
+    # Damage: 9
 	boss = dict(zip(
 			[line.split(':')[0] for line in s.splitlines()],
 			[int(line.split(':')[1]) for line in s.splitlines()]))

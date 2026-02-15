@@ -564,7 +564,7 @@ def day18(s):
 		if coord in path:
 			cost, path = find()
 			if cost is None:
-				return result1, coord
+				return result1, '%d,%d' % coord
 
 
 def day19(s):
