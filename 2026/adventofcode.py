@@ -1,19 +1,23 @@
 """Advent of Code 2026. http://adventofcode.com/2026 """
-import itertools
+# import itertools
+# import re
 import math
-import re
 import sys
-from functools import cache
+from collections import Counter
 
-import numpy
-import scipy
+# from functools import cache
+# import numpy
+# import scipy
 
 sys.path.append('..')
 from common import main
 
 
 def day1(s):
-	...
+	things = [int(a) for a in s.splitlines()]
+	mostcommon = [a for a, _ in Counter(things).most_common()]
+	return math.prod(mostcommon[:3]), math.prod(mostcommon[-3:])
+
 
 def day2(s):
 	...
