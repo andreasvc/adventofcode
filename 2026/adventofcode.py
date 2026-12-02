@@ -14,13 +14,34 @@ from common import main
 
 
 def day1(s):
-	things = [int(a) for a in s.splitlines()]
-	mostcommon = [a for a, _ in Counter(things).most_common()]
-	return math.prod(mostcommon[:3]), math.prod(mostcommon[-3:])
+	things = [int(a) for a, _ in Counter(s.splitlines()).most_common()]
+	return math.prod(things[:3]), math.prod(things[-3:])
 
 
 def day2(s):
-	...
+	waypoints = 'roygbv'
+	pos = dist = 0
+	for wp in s.strip():
+		if wp in waypoints[pos + 1:]:
+			dist += waypoints.index(wp) - pos
+		else:
+			dist += waypoints.index(wp) + len(waypoints) - pos
+		pos = dist % len(waypoints)
+
+	maxdist = pos = 0
+	agenda = list(s.strip())
+	while agenda:
+		options = []
+		for n, wp in enumerate(agenda):
+			if wp in waypoints[pos + 1:]:
+				options.append((waypoints.index(wp) - pos, n))
+			else:
+				options.append((
+						waypoints.index(wp) + len(waypoints) - pos, n))
+		curdist, n = max(options)
+		maxdist += curdist
+		pos = waypoints.index(agenda.pop(n))
+	return dist, maxdist
 
 
 def day3(s):
