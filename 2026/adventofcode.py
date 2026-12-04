@@ -64,7 +64,32 @@ def day3(s):
 
 
 def day4(s):
-	...
+	def match(barcode, n):
+		repetitions = len(barcode) // n + 1
+		pattern = barcode[:n]
+		for rep in range(repetitions):
+			newpatt = ''
+			for x, y in zip(barcode[rep * n:rep * n + n] + ('?' * n), pattern):
+				if x != y and '?' not in (x, y):
+					return False
+				newpatt += (x if y == '?' else y)
+			pattern = newpatt
+		pattern = (pattern * repetitions)[:len(barcode)]
+		barcode = ''.join(a if b == '?' else b
+				for a, b in zip(pattern, barcode))
+		return pattern == barcode
+
+	result1 = result2 = 0
+	for barcode in s.splitlines():
+		instructions = min(n for n in range(1, len(barcode) + 1)
+				if match(barcode, n))
+		result1 += instructions
+	barcode = s.replace('\n', '').strip()
+	for n in range(1, len(barcode) + 1):
+		if match(barcode, n):
+			result2 = n
+			break
+	return result1, result2
 
 
 def day5(s):
